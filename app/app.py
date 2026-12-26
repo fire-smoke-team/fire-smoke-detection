@@ -323,81 +323,56 @@ if page == "Fire & Smoke Detection":
 # 10. DATASET VALIDATION
 # ==================================================
 
+
 elif page == "Dataset Validation":
 
     st.header("🔍 Dataset Validation")
 
     st.write(
-        "Validate dataset images and labels, "
-        "detect corrupted images, missing files, "
-        "invalid labels and duplicate images."
+        "Validate dataset images and labels, detect corrupted images, "
+        "missing files, invalid labels and duplicate images."
     )
 
     st.divider()
-    st.subheader("Validation Process")
 
-    st.write(
-        "Click the button below to start checking "
-        "the dataset."
-    )
+    issues_file = FIGURES_DIR / "validation_issues.csv"
+    duplicates_file = FIGURES_DIR / "duplicate_images.csv"
+    boundary_file = FIGURES_DIR / "boundary_analysis.csv"
 
-    if st.button("🚀 Run Dataset Validation"):
+    dataset_splits = ["train", "val", "test"]
+    image_extensions = {".jpg", ".jpeg", ".png"}
 
-        if not VALIDATION_SCRIPT.is_file():
+    missing_splits = []
 
-            st.error(
-                "dataset_validation.py was not found "
-                "inside the scripts folder."
+    for split in dataset_splits:
+        images_dir = ROOT / "data" / split / "images"
+        labels_dir = ROOT / "data" / split / "labels"
+
+        has_images = (
+            images_dir.is_dir()
+            and any(
+                item.is_file()
+                and item.suffix.lower() in image_extensions
+                for item in images_dir.iterdir()
             )
+        )
 
-        else:
-            # The dataset is intentionally not uploaded to GitHub.
-            # Check that image folders contain actual images before running.
-            image_extensions = {".jpg", ".jpeg", ".png"}
-            dataset_splits = ["train", "val", "test"]
+        if not has_images or not labels_dir.is_dir():
+            missing_splits.append(split)
 
-            missing_splits = []
+    # Run validation only when the dataset is available.
+    if not missing_splits:
 
-            for split in dataset_splits:
-                images_dir = ROOT / "data" / split / "images"
-                labels_dir = ROOT / "data" / split / "labels"
+        if st.button("🚀 Run Dataset Validation"):
 
-                has_images = (
-                    images_dir.is_dir()
-                    and any(
-                        item.is_file()
-                        and item.suffix.lower() in image_extensions
-                        for item in images_dir.iterdir()
-                    )
-                )
-
-                if not has_images or not labels_dir.is_dir():
-                    missing_splits.append(split)
-
-            if missing_splits:
-
-                st.warning(
-                    "Dataset files are not available in this environment "
-                    "for these splits: "
-                    + ", ".join(missing_splits)
-                    + ". The dataset is not included in the deployed "
-                    "Streamlit app. Run Dataset Validation locally "
-                    "where the dataset is stored."
-                )
+            if not VALIDATION_SCRIPT.is_file():
+                st.error("Dataset validation script was not found.")
 
             else:
-
                 try:
-
-                    with st.spinner(
-                        "Validating dataset... Please wait."
-                    ):
-
+                    with st.spinner("Validating dataset..."):
                         process = subprocess.run(
-                            [
-                                sys.executable,
-                                str(VALIDATION_SCRIPT)
-                            ],
+                            [sys.executable, str(VALIDATION_SCRIPT)],
                             cwd=str(ROOT),
                             capture_output=True,
                             text=True,
@@ -405,127 +380,124 @@ elif page == "Dataset Validation":
                         )
 
                     if process.returncode == 0:
-
-                        st.success(
-                            "Dataset validation completed successfully!"
-                        )
-
-                        st.subheader("Validation Report")
-
+                        st.success("Dataset validation completed!")
                         if process.stdout:
-                            st.code(
-                                process.stdout,
-                                language="text"
-                            )
-
-                        if process.stderr:
-                            st.warning("Additional messages:")
-                            st.code(
-                                process.stderr,
-                                language="text"
-                            )
-
-                        # Display CSV reports.
-                        st.divider()
-                        st.subheader("📋 Validation Reports")
-
-                        issues_file = (
-                            FIGURES_DIR / "validation_issues.csv"
-                        )
-                        duplicates_file = (
-                            FIGURES_DIR / "duplicate_images.csv"
-                        )
-
-                        if issues_file.exists():
-
-                            st.write("Validation Issues")
-                            issues_df = pd.read_csv(issues_file)
-
-                            st.dataframe(
-                                issues_df,
-                                use_container_width=True
-                            )
-
-                            st.download_button(
-                                "Download Validation Issues",
-                                data=issues_file.read_bytes(),
-                                file_name="validation_issues.csv",
-                                mime="text/csv",
-                                key="download_validation_issues"
-                            )
-
-                        else:
-                            st.info(
-                                "Validation issues report was not found."
-                            )
-
-                        if duplicates_file.exists():
-
-                            st.write("Duplicate Images")
-                            duplicates_df = pd.read_csv(
-                                duplicates_file
-                            )
-
-                            st.dataframe(
-                                duplicates_df,
-                                use_container_width=True
-                            )
-
-                            st.download_button(
-                                "Download Duplicate Report",
-                                data=duplicates_file.read_bytes(),
-                                file_name="duplicate_images.csv",
-                                mime="text/csv",
-                                key="download_duplicate_images"
-                            )
-
-                        else:
-                            st.info(
-                                "Duplicate images report was not found."
-                            )
-
-                        # Display generated sample figures.
-                        st.divider()
-                        st.subheader("🖼️ Dataset Samples")
-
-                        for cls in (0, 1):
-
-                            figure = (
-                                FIGURES_DIR
-                                / f"samples_only_class_{cls}.png"
-                            )
-
-                            if figure.exists():
-                                st.image(
-                                    str(figure),
-                                    caption=f"Class {cls} Samples",
-                                    use_container_width=True
-                                )
-
+                            st.code(process.stdout, language="text")
+                        st.rerun()
                     else:
-
                         st.error("Dataset validation failed.")
-
-                        if process.stderr:
-                            st.code(
-                                process.stderr,
-                                language="text"
-                            )
-
-                        if process.stdout:
-                            st.text(process.stdout)
-
-                except subprocess.TimeoutExpired:
-
-                    st.error(
-                        "Dataset validation took too long."
-                    )
+                        st.code(process.stderr or process.stdout)
 
                 except Exception as error:
+                    st.error(f"Validation error: {error}")
 
-                    st.error(
-                        f"Validation error: {error}"
-                    )
+    else:
+        st.warning(
+            "Dataset is not available in this environment: "
+            + ", ".join(missing_splits)
+            + ". Showing previously saved validation reports instead."
+        )
+
+    # Display saved reports whether or not the dataset is available.
+    st.divider()
+    st.subheader("📊 Saved Validation Results")
+
+    if issues_file.is_file():
+
+        issues_df = pd.read_csv(issues_file)
+
+        total_issues = len(issues_df)
+        st.metric("Total Validation Issues", total_issues)
+
+        if not issues_df.empty:
+            st.subheader("Issues by Dataset Split")
+
+            split_counts = (
+                issues_df.groupby("split")
+                .size()
+                .rename("Issues")
+                .reset_index()
+                .set_index("split")
+            )
+
+            st.bar_chart(split_counts)
+
+            st.subheader("Validation Issues Details")
+            st.dataframe(
+                issues_df,
+                use_container_width=True,
+                hide_index=True
+            )
+
+        else:
+            st.success("No validation issues found.")
+
+        st.download_button(
+            "📥 Download Validation Issues",
+            data=issues_file.read_bytes(),
+            file_name="validation_issues.csv",
+            mime="text/csv",
+            key="download_validation_issues"
+        )
+
+    else:
+        st.info("Saved validation issues report was not found.")
+
+    st.divider()
+    st.subheader("🔁 Duplicate Images")
+
+    if duplicates_file.is_file():
+
+        duplicates_df = pd.read_csv(duplicates_file)
+
+        if duplicates_df.empty:
+            st.success("No exact duplicate images found.")
+        else:
+            st.dataframe(
+                duplicates_df,
+                use_container_width=True,
+                hide_index=True
+            )
+
+        st.download_button(
+            "📥 Download Duplicate Report",
+            data=duplicates_file.read_bytes(),
+            file_name="duplicate_images.csv",
+            mime="text/csv",
+            key="download_duplicate_images"
+        )
+
+    else:
+        st.info("Duplicate images report was not found.")
+
+    st.divider()
+    st.subheader("📐 Bounding Box Boundary Analysis")
+
+    if boundary_file.is_file():
+
+        boundary_df = pd.read_csv(boundary_file)
+
+        st.metric(
+            "Boxes Outside Image Boundaries",
+            len(boundary_df)
+        )
+
+        st.dataframe(
+            boundary_df,
+            use_container_width=True,
+            hide_index=True
+        )
+
+        st.download_button(
+            "📥 Download Boundary Analysis",
+            data=boundary_file.read_bytes(),
+            file_name="boundary_analysis.csv",
+            mime="text/csv",
+            key="download_boundary_analysis"
+        )
+
+    else:
+        st.info("Boundary analysis report was not found.")
 
 
 # ==================================================
