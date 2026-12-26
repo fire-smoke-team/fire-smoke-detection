@@ -156,7 +156,8 @@ page = st.sidebar.radio(
         "Dataset Validation",
         "Model Performance",
         "Model Evaluation",
-        "Robustness Analysis"
+        "Robustness Analysis",
+        "Error Analysis Summary"
     ],
     key="fire_smoke_page_selector"
 )
@@ -333,7 +334,6 @@ elif page == "Dataset Validation":
     )
 
     st.divider()
-
     st.subheader("Validation Process")
 
     st.write(
@@ -343,7 +343,7 @@ elif page == "Dataset Validation":
 
     if st.button("🚀 Run Dataset Validation"):
 
-        if not VALIDATION_SCRIPT.exists():
+        if not VALIDATION_SCRIPT.is_file():
 
             st.error(
                 "dataset_validation.py was not found "
@@ -351,167 +351,181 @@ elif page == "Dataset Validation":
             )
 
         else:
+            # The dataset is intentionally not uploaded to GitHub.
+            # Check that image folders contain actual images before running.
+            image_extensions = {".jpg", ".jpeg", ".png"}
+            dataset_splits = ["train", "val", "test"]
 
-            try:
+            missing_splits = []
 
-                with st.spinner(
-                    "Validating dataset... Please wait."
-                ):
+            for split in dataset_splits:
+                images_dir = ROOT / "data" / split / "images"
+                labels_dir = ROOT / "data" / split / "labels"
 
-                    process = subprocess.run(
-                        [
-                            sys.executable,
-                            str(VALIDATION_SCRIPT)
-                        ],
-                        cwd=str(ROOT),
-                        capture_output=True,
-                        text=True,
-                        timeout=600
+                has_images = (
+                    images_dir.is_dir()
+                    and any(
+                        item.is_file()
+                        and item.suffix.lower() in image_extensions
+                        for item in images_dir.iterdir()
                     )
+                )
 
-                if process.returncode == 0:
+                if not has_images or not labels_dir.is_dir():
+                    missing_splits.append(split)
 
-                    st.success(
-                        "Dataset validation completed successfully!"
-                    )
+            if missing_splits:
 
-                    st.subheader("Validation Report")
+                st.warning(
+                    "Dataset files are not available in this environment "
+                    "for these splits: "
+                    + ", ".join(missing_splits)
+                    + ". The dataset is not included in the deployed "
+                    "Streamlit app. Run Dataset Validation locally "
+                    "where the dataset is stored."
+                )
 
-                    if process.stdout:
+            else:
 
-                        st.code(
-                            process.stdout,
-                            language="text"
+                try:
+
+                    with st.spinner(
+                        "Validating dataset... Please wait."
+                    ):
+
+                        process = subprocess.run(
+                            [
+                                sys.executable,
+                                str(VALIDATION_SCRIPT)
+                            ],
+                            cwd=str(ROOT),
+                            capture_output=True,
+                            text=True,
+                            timeout=600
                         )
 
-                    if process.stderr:
+                    if process.returncode == 0:
 
-                        st.warning(
-                            "Additional messages:"
+                        st.success(
+                            "Dataset validation completed successfully!"
                         )
 
-                        st.code(
-                            process.stderr,
-                            language="text"
+                        st.subheader("Validation Report")
+
+                        if process.stdout:
+                            st.code(
+                                process.stdout,
+                                language="text"
+                            )
+
+                        if process.stderr:
+                            st.warning("Additional messages:")
+                            st.code(
+                                process.stderr,
+                                language="text"
+                            )
+
+                        # Display CSV reports.
+                        st.divider()
+                        st.subheader("📋 Validation Reports")
+
+                        issues_file = (
+                            FIGURES_DIR / "validation_issues.csv"
+                        )
+                        duplicates_file = (
+                            FIGURES_DIR / "duplicate_images.csv"
                         )
 
-                    # ----------------------------------
-                    # DISPLAY CSV REPORTS
-                    # ----------------------------------
+                        if issues_file.exists():
 
-                    st.divider()
+                            st.write("Validation Issues")
+                            issues_df = pd.read_csv(issues_file)
 
-                    st.subheader("📋 Validation Reports")
-
-                    issues_file = (
-                        FIGURES_DIR / "validation_issues.csv"
-                    )
-
-                    duplicates_file = (
-                        FIGURES_DIR / "duplicate_images.csv"
-                    )
-
-                    if issues_file.exists():
-
-                        st.write("Validation Issues")
-
-                        issues_df = pd.read_csv(issues_file)
-
-                        st.dataframe(
-                            issues_df,
-                            use_container_width=True
-                        )
-
-                        st.download_button(
-                            "Download Validation Issues",
-                            data=issues_file.read_bytes(),
-                            file_name="validation_issues.csv",
-                            mime="text/csv"
-                        )
-
-                    else:
-
-                        st.info(
-                            "Validation issues report was not found."
-                        )
-
-                    if duplicates_file.exists():
-
-                        st.write("Duplicate Images")
-
-                        duplicates_df = pd.read_csv(
-                            duplicates_file
-                        )
-
-                        st.dataframe(
-                            duplicates_df,
-                            use_container_width=True
-                        )
-
-                        st.download_button(
-                            "Download Duplicate Report",
-                            data=duplicates_file.read_bytes(),
-                            file_name="duplicate_images.csv",
-                            mime="text/csv"
-                        )
-
-                    else:
-
-                        st.info(
-                            "Duplicate images report was not found."
-                        )
-
-                    # ----------------------------------
-                    # DISPLAY GENERATED FIGURES
-                    # ----------------------------------
-
-                    st.divider()
-
-                    st.subheader("🖼️ Dataset Samples")
-
-                    for cls in (0, 1):
-
-                        figure = (
-                            FIGURES_DIR /
-                            f"samples_only_class_{cls}.png"
-                        )
-
-                        if figure.exists():
-
-                            st.image(
-                                str(figure),
-                                caption=f"Class {cls} Samples",
+                            st.dataframe(
+                                issues_df,
                                 use_container_width=True
                             )
 
-                else:
+                            st.download_button(
+                                "Download Validation Issues",
+                                data=issues_file.read_bytes(),
+                                file_name="validation_issues.csv",
+                                mime="text/csv",
+                                key="download_validation_issues"
+                            )
+
+                        else:
+                            st.info(
+                                "Validation issues report was not found."
+                            )
+
+                        if duplicates_file.exists():
+
+                            st.write("Duplicate Images")
+                            duplicates_df = pd.read_csv(
+                                duplicates_file
+                            )
+
+                            st.dataframe(
+                                duplicates_df,
+                                use_container_width=True
+                            )
+
+                            st.download_button(
+                                "Download Duplicate Report",
+                                data=duplicates_file.read_bytes(),
+                                file_name="duplicate_images.csv",
+                                mime="text/csv",
+                                key="download_duplicate_images"
+                            )
+
+                        else:
+                            st.info(
+                                "Duplicate images report was not found."
+                            )
+
+                        # Display generated sample figures.
+                        st.divider()
+                        st.subheader("🖼️ Dataset Samples")
+
+                        for cls in (0, 1):
+
+                            figure = (
+                                FIGURES_DIR
+                                / f"samples_only_class_{cls}.png"
+                            )
+
+                            if figure.exists():
+                                st.image(
+                                    str(figure),
+                                    caption=f"Class {cls} Samples",
+                                    use_container_width=True
+                                )
+
+                    else:
+
+                        st.error("Dataset validation failed.")
+
+                        if process.stderr:
+                            st.code(
+                                process.stderr,
+                                language="text"
+                            )
+
+                        if process.stdout:
+                            st.text(process.stdout)
+
+                except subprocess.TimeoutExpired:
 
                     st.error(
-                        "Dataset validation failed."
+                        "Dataset validation took too long."
                     )
 
-                    if process.stderr:
+                except Exception as error:
 
-                        st.code(
-                            process.stderr,
-                            language="text"
-                        )
-
-                    if process.stdout:
-
-                        st.text(process.stdout)
-
-            except subprocess.TimeoutExpired:
-
-                st.error(
-                    "Dataset validation took too long."
-                )
-
-            except Exception as error:
-
-                st.error(
-                    f"Validation error: {error}"
-                )
+                    st.error(
+                        f"Validation error: {error}"
+                    )
 
 
 # ==================================================
@@ -962,7 +976,279 @@ elif page == "Robustness Analysis":
 
 
 # ==================================================
-# 11. FOOTER
+# 13. ERROR ANALYSIS SUMMARY
+# ==================================================
+
+elif page == "Error Analysis Summary":
+
+    st.title("Error Analysis Summary")
+
+    st.write(
+        "Analyze False Positives and False Negatives "
+        "for YOLOv8n and YOLOv8s under different conditions."
+    )
+
+    st.divider()
+
+    error_dir = FIGURES_DIR / "task5_error_analysis"
+    summary_csv = error_dir / "error_analysis_summary.csv"
+    details_csv = error_dir / "error_details.csv"
+    images_csv = error_dir / "images_with_errors.csv"
+
+    required_files = [summary_csv, details_csv, images_csv]
+
+    if not all(path.is_file() for path in required_files):
+
+        st.error(
+            "One or more Error Analysis CSV files are missing. "
+            "Check report/figures/task5_error_analysis."
+        )
+
+    else:
+
+        try:
+
+            summary_df = pd.read_csv(summary_csv)
+            details_df = pd.read_csv(details_csv)
+            images_df = pd.read_csv(images_csv)
+
+            required_summary_columns = {
+                "Model", "Condition", "Class",
+                "TP", "FP", "FN", "Precision", "Recall"
+            }
+            required_detail_columns = {
+                "Model", "Condition", "Image",
+                "Error_Type", "Class", "Confidence", "Best_IoU"
+            }
+            required_image_columns = {
+                "Model", "Condition", "Image",
+                "False_Positives", "False_Negatives"
+            }
+
+            if not required_summary_columns.issubset(summary_df.columns):
+                raise ValueError(
+                    "error_analysis_summary.csv is missing required columns."
+                )
+
+            if not required_detail_columns.issubset(details_df.columns):
+                raise ValueError(
+                    "error_details.csv is missing required columns."
+                )
+
+            if not required_image_columns.issubset(images_df.columns):
+                raise ValueError(
+                    "images_with_errors.csv is missing required columns."
+                )
+
+            for column in ["TP", "FP", "FN", "Precision", "Recall"]:
+                summary_df[column] = pd.to_numeric(
+                    summary_df[column], errors="coerce"
+                )
+
+            for column in ["Confidence", "Best_IoU"]:
+                details_df[column] = pd.to_numeric(
+                    details_df[column], errors="coerce"
+                )
+
+            st.subheader("Filters")
+
+            col1, col2, col3 = st.columns(3)
+
+            with col1:
+                selected_model = st.selectbox(
+                    "Select Model",
+                    ["All"] + sorted(
+                        summary_df["Model"].dropna().unique().tolist()
+                    ),
+                    key="error_model_filter"
+                )
+
+            with col2:
+                selected_condition = st.selectbox(
+                    "Select Condition",
+                    ["All"] + sorted(
+                        summary_df["Condition"].dropna().unique().tolist()
+                    ),
+                    key="error_condition_filter"
+                )
+
+            with col3:
+                selected_class = st.selectbox(
+                    "Select Class",
+                    ["All"] + sorted(
+                        summary_df["Class"].dropna().unique().tolist()
+                    ),
+                    key="error_class_filter"
+                )
+
+            filtered_summary = summary_df.copy()
+            filtered_details = details_df.copy()
+            filtered_images = images_df.copy()
+
+            if selected_model != "All":
+                filtered_summary = filtered_summary[
+                    filtered_summary["Model"] == selected_model
+                ]
+                filtered_details = filtered_details[
+                    filtered_details["Model"] == selected_model
+                ]
+                filtered_images = filtered_images[
+                    filtered_images["Model"] == selected_model
+                ]
+
+            if selected_condition != "All":
+                filtered_summary = filtered_summary[
+                    filtered_summary["Condition"] == selected_condition
+                ]
+                filtered_details = filtered_details[
+                    filtered_details["Condition"] == selected_condition
+                ]
+                filtered_images = filtered_images[
+                    filtered_images["Condition"] == selected_condition
+                ]
+
+            if selected_class != "All":
+                filtered_summary = filtered_summary[
+                    filtered_summary["Class"].astype(str).str.lower()
+                    == selected_class.lower()
+                ]
+                filtered_details = filtered_details[
+                    filtered_details["Class"].astype(str).str.lower()
+                    == selected_class.lower()
+                ]
+
+            st.divider()
+            st.subheader("Error Metrics")
+
+            total_tp = int(filtered_summary["TP"].sum())
+            total_fp = int(filtered_summary["FP"].sum())
+            total_fn = int(filtered_summary["FN"].sum())
+
+            col1, col2, col3 = st.columns(3)
+            col1.metric("True Positives (TP)", f"{total_tp:,}")
+            col2.metric("False Positives (FP)", f"{total_fp:,}")
+            col3.metric("False Negatives (FN)", f"{total_fn:,}")
+
+            st.divider()
+            st.subheader("Precision and Recall")
+
+            st.dataframe(
+                filtered_summary,
+                use_container_width=True,
+                hide_index=True
+            )
+
+            if not filtered_summary.empty:
+
+                selected_metric = st.selectbox(
+                    "Select Metric",
+                    ["Precision", "Recall"],
+                    key="error_metric_selector"
+                )
+
+                chart_source = filtered_summary.copy()
+                chart_source["Series"] = (
+                    chart_source["Model"].astype(str)
+                    + " - "
+                    + chart_source["Class"].astype(str)
+                )
+
+                chart_data = chart_source.pivot_table(
+                    index="Condition",
+                    columns="Series",
+                    values=selected_metric,
+                    aggfunc="mean"
+                )
+
+                # Flatten the column index to keep Streamlit charts compatible.
+                chart_data.columns = [
+                    str(column) for column in chart_data.columns
+                ]
+
+                if not chart_data.empty:
+                    st.bar_chart(chart_data)
+                else:
+                    st.info("No metric data is available for this selection.")
+
+            else:
+                st.info("No summary records match the selected filters.")
+
+            st.divider()
+            st.subheader("Error Type Distribution")
+
+            if not filtered_details.empty:
+
+                error_counts = (
+                    filtered_details["Error_Type"]
+                    .value_counts()
+                    .rename_axis("Error Type")
+                    .reset_index(name="Count")
+                    .set_index("Error Type")
+                )
+
+                st.bar_chart(error_counts)
+
+            else:
+                st.info("No error records found for these filters.")
+
+            st.divider()
+            st.subheader("Detailed Error Records")
+
+            st.dataframe(
+                filtered_details,
+                use_container_width=True,
+                hide_index=True
+            )
+
+            st.divider()
+            st.subheader("Images with Errors")
+
+            st.dataframe(
+                filtered_images,
+                use_container_width=True,
+                hide_index=True
+            )
+
+            st.divider()
+            st.subheader("Download Error Analysis Reports")
+
+            col1, col2, col3 = st.columns(3)
+
+            with col1:
+                st.download_button(
+                    "Download Summary",
+                    data=summary_csv.read_bytes(),
+                    file_name="error_analysis_summary.csv",
+                    mime="text/csv",
+                    key="download_error_summary"
+                )
+
+            with col2:
+                st.download_button(
+                    "Download Details",
+                    data=details_csv.read_bytes(),
+                    file_name="error_details.csv",
+                    mime="text/csv",
+                    key="download_error_details"
+                )
+
+            with col3:
+                st.download_button(
+                    "Download Images",
+                    data=images_csv.read_bytes(),
+                    file_name="images_with_errors.csv",
+                    mime="text/csv",
+                    key="download_error_images"
+                )
+
+            st.success("Error Analysis loaded successfully!")
+
+        except Exception as error:
+            st.error(f"Error loading Error Analysis: {error}")
+
+
+# ==================================================
+# 14. FOOTER
 # ==================================================
 
 st.divider()
