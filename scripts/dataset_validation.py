@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 from tqdm import tqdm
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = ROOT / "datasets" / "data"
+DATA_DIR = ROOT / "data"
 FIG_DIR = ROOT / "report" / "figures"
 SPLITS = ["train", "val", "test"]
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
@@ -22,8 +22,25 @@ COLORS = {0: "blue", 1: "red"}
 def list_files(split):
     img_dir = DATA_DIR / split / "images"
     lbl_dir = DATA_DIR / split / "labels"
-    images = {p.stem: p for p in img_dir.iterdir() if p.suffix.lower() in IMAGE_EXTS}
-    labels = {p.stem: p for p in lbl_dir.glob("*.txt")}
+
+    if not img_dir.is_dir() or not lbl_dir.is_dir():
+        raise FileNotFoundError(
+            f"Dataset folders are missing for split '{split}'. "
+            f"Expected images: {img_dir} "
+            f"and labels: {lbl_dir}"
+        )
+
+    images = {
+        p.stem: p
+        for p in img_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in IMAGE_EXTS
+    }
+
+    labels = {
+        p.stem: p
+        for p in lbl_dir.glob("*.txt")
+    }
+
     return images, labels
 
 
