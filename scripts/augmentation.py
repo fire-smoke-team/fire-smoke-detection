@@ -1,29 +1,3 @@
-"""
-augmentation.py
-Offline augmentation of the training set (train only).
-
-Input : datasets/clean/train   (created by scripts/preprocessing.py)
-Output: datasets/augmented/train/{images,labels}
-
-Design (based on the Task 1 dataset analysis):
-  - only images that contain at least one fire box are augmented, because fire
-    is the weak class (fire-only images are about 5% of train and most fire
-    boxes are tiny)
-  - only transforms that never crop, zoom or rotate, so no box leaves the image:
-    horizontal flip, brightness/contrast, light blur
-  - val and test are never augmented
-  - the clean and original data are never modified
-
-Boxes are passed to Albumentations as normalized corners (x_min, y_min, x_max, y_max)
-clamped to [0, 1]. This avoids tiny floating point errors (for example -5e-07) that
-appear when converting from the YOLO center format. Class ids are always written
-as integers.
-
-Run from the project root:
-    python scripts/augmentation.py
-    python scripts/augmentation.py --limit 20 --preview 3    (quick test)
-"""
-
 import argparse
 from collections import Counter
 from pathlib import Path
@@ -40,12 +14,11 @@ OUT_DIR = ROOT / "datasets" / "augmented" / "train"
 PREVIEW_DIR = ROOT / "datasets" / "augmented" / "preview"
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
-COPIES = 1   # augmented copies per selected image
+COPIES = 1
 SEED = 42
 
 
 def load_names():
-    """Read class names from data.yaml (never assume the order)."""
     with open(CONFIG) as f:
         names = yaml.safe_load(f)["names"]
     if isinstance(names, list):
@@ -55,7 +28,6 @@ def load_names():
 
 
 def build_transform():
-    """Photometric + flip transforms. Boxes follow the image automatically."""
     return A.Compose(
         [
             A.HorizontalFlip(p=0.5),
@@ -72,8 +44,6 @@ def clamp01(v):
 
 
 def read_labels(path):
-    """Read a YOLO label file and return boxes as [x_min, y_min, x_max, y_max]
-    in [0, 1]. Degenerate boxes are skipped."""
     boxes, classes = [], []
     for line in path.read_text().splitlines():
         parts = line.split()
@@ -92,14 +62,11 @@ def read_labels(path):
 
 
 def to_yolo_line(cls, box):
-    """Convert [x_min, y_min, x_max, y_max] back to a YOLO label line.
-    The class id is written as an integer (for example 1, not 1.0)."""
     x1, y1, x2, y2 = (clamp01(float(v)) for v in box)
     return f"{int(cls)} {(x1 + x2) / 2:.6f} {(y1 + y2) / 2:.6f} {x2 - x1:.6f} {y2 - y1:.6f}"
 
 
 def draw_boxes(image, boxes, classes, names, fire_id):
-    """Draw boxes on a copy of the image (red = fire, blue = other classes)."""
     out = image.copy()
     height, width = out.shape[:2]
     for (x1, y1, x2, y2), cls in zip(boxes, classes):

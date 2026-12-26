@@ -1,5 +1,3 @@
-
-
 import csv
 import shutil
 from pathlib import Path
@@ -9,21 +7,18 @@ from tqdm import tqdm
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "data" / "data.yaml"
-SRC_DIR = ROOT / "datasets" / "data"        # original D-Fire data
+SRC_DIR = ROOT / "datasets" / "data"
 OUT_DIR = ROOT / "datasets" / "clean"
 EXCLUDE_FILE = ROOT / "data" / "excluded_images.txt"
 LOG_FILE = ROOT / "report" / "figures" / "preprocessing_changes.csv"
 
 SPLITS = ["train", "val", "test"]
 IMAGE_EXTS = {".jpg", ".jpeg", ".png"}
-MIN_SIDE = 1e-3   # boxes with a side smaller than this fraction of the image are dropped
-EPS = 1e-6        # tolerance used to decide whether a line was changed
+MIN_SIDE = 1e-3
+EPS = 1e-6
 
 
 def load_config():
-    """Read the valid class ids from data.yaml.
-    The source folder is fixed (SRC_DIR) because data.yaml now points to the
-    clean and augmented data, which are the output of this script."""
     with open(CONFIG) as f:
         cfg = yaml.safe_load(f)
     names = cfg["names"]
@@ -39,7 +34,6 @@ def load_excluded():
 
 
 def clean_line(line, valid_classes):
-    """Return (new_line, action). new_line is None when the line is dropped."""
     parts = line.split()
     if len(parts) != 5:
         return None, "dropped (malformed)"
