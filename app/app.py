@@ -964,10 +964,8 @@ elif page == "Error Analysis Summary":
 
     error_dir = FIGURES_DIR / "task5_error_analysis"
     summary_csv = error_dir / "error_analysis_summary.csv"
-    details_csv = error_dir / "error_details.csv"
-    images_csv = error_dir / "images_with_errors.csv"
 
-    required_files = [summary_csv, details_csv, images_csv]
+    required_files = [summary_csv]
 
     if not all(path.is_file() for path in required_files):
 
@@ -981,50 +979,26 @@ elif page == "Error Analysis Summary":
         try:
 
             summary_df = pd.read_csv(summary_csv)
-            details_df = pd.read_csv(details_csv)
-            images_df = pd.read_csv(images_csv)
 
             required_summary_columns = {
                 "Model", "Condition", "Class",
                 "TP", "FP", "FN", "Precision", "Recall"
             }
-            required_detail_columns = {
-                "Model", "Condition", "Image",
-                "Error_Type", "Class", "Confidence", "Best_IoU"
-            }
-            required_image_columns = {
-                "Model", "Condition", "Image",
-                "False_Positives", "False_Negatives"
-            }
+
 
             if not required_summary_columns.issubset(summary_df.columns):
                 raise ValueError(
                     "error_analysis_summary.csv is missing required columns."
                 )
-
-            if not required_detail_columns.issubset(details_df.columns):
-                raise ValueError(
-                    "error_details.csv is missing required columns."
-                )
-
-            if not required_image_columns.issubset(images_df.columns):
-                raise ValueError(
-                    "images_with_errors.csv is missing required columns."
-                )
-
+            
             for column in ["TP", "FP", "FN", "Precision", "Recall"]:
                 summary_df[column] = pd.to_numeric(
                     summary_df[column], errors="coerce"
                 )
 
-            for column in ["Confidence", "Best_IoU"]:
-                details_df[column] = pd.to_numeric(
-                    details_df[column], errors="coerce"
-                )
-
             st.subheader("Filters")
 
-            col1, col2, col3 = st.columns(3)
+            col1 = st.columns(1)[0]
 
             with col1:
                 selected_model = st.selectbox(
@@ -1035,60 +1009,13 @@ elif page == "Error Analysis Summary":
                     key="error_model_filter"
                 )
 
-            with col2:
-                selected_condition = st.selectbox(
-                    "Select Condition",
-                    ["All"] + sorted(
-                        summary_df["Condition"].dropna().unique().tolist()
-                    ),
-                    key="error_condition_filter"
-                )
-
-            with col3:
-                selected_class = st.selectbox(
-                    "Select Class",
-                    ["All"] + sorted(
-                        summary_df["Class"].dropna().unique().tolist()
-                    ),
-                    key="error_class_filter"
-                )
-
             filtered_summary = summary_df.copy()
-            filtered_details = details_df.copy()
-            filtered_images = images_df.copy()
 
             if selected_model != "All":
                 filtered_summary = filtered_summary[
                     filtered_summary["Model"] == selected_model
                 ]
-                filtered_details = filtered_details[
-                    filtered_details["Model"] == selected_model
-                ]
-                filtered_images = filtered_images[
-                    filtered_images["Model"] == selected_model
-                ]
-
-            if selected_condition != "All":
-                filtered_summary = filtered_summary[
-                    filtered_summary["Condition"] == selected_condition
-                ]
-                filtered_details = filtered_details[
-                    filtered_details["Condition"] == selected_condition
-                ]
-                filtered_images = filtered_images[
-                    filtered_images["Condition"] == selected_condition
-                ]
-
-            if selected_class != "All":
-                filtered_summary = filtered_summary[
-                    filtered_summary["Class"].astype(str).str.lower()
-                    == selected_class.lower()
-                ]
-                filtered_details = filtered_details[
-                    filtered_details["Class"].astype(str).str.lower()
-                    == selected_class.lower()
-                ]
-
+                
             st.divider()
             st.subheader("Error Metrics")
 
@@ -1097,6 +1024,7 @@ elif page == "Error Analysis Summary":
             total_fn = int(filtered_summary["FN"].sum())
 
             col1, col2, col3 = st.columns(3)
+
             col1.metric("True Positives (TP)", f"{total_tp:,}")
             col2.metric("False Positives (FP)", f"{total_fp:,}")
             col3.metric("False Negatives (FN)", f"{total_fn:,}")
@@ -1148,43 +1076,7 @@ elif page == "Error Analysis Summary":
             st.divider()
             st.subheader("Error Type Distribution")
 
-            if not filtered_details.empty:
-
-                error_counts = (
-                    filtered_details["Error_Type"]
-                    .value_counts()
-                    .rename_axis("Error Type")
-                    .reset_index(name="Count")
-                    .set_index("Error Type")
-                )
-
-                st.bar_chart(error_counts)
-
-            else:
-                st.info("No error records found for these filters.")
-
-            st.divider()
-            st.subheader("Detailed Error Records")
-
-            st.dataframe(
-                filtered_details,
-                use_container_width=True,
-                hide_index=True
-            )
-
-            st.divider()
-            st.subheader("Images with Errors")
-
-            st.dataframe(
-                filtered_images,
-                use_container_width=True,
-                hide_index=True
-            )
-
-            st.divider()
-            st.subheader("Download Error Analysis Reports")
-
-            col1, col2, col3 = st.columns(3)
+            col1 = st.columns(1)[0]
 
             with col1:
                 st.download_button(
@@ -1193,24 +1085,6 @@ elif page == "Error Analysis Summary":
                     file_name="error_analysis_summary.csv",
                     mime="text/csv",
                     key="download_error_summary"
-                )
-
-            with col2:
-                st.download_button(
-                    "Download Details",
-                    data=details_csv.read_bytes(),
-                    file_name="error_details.csv",
-                    mime="text/csv",
-                    key="download_error_details"
-                )
-
-            with col3:
-                st.download_button(
-                    "Download Images",
-                    data=images_csv.read_bytes(),
-                    file_name="images_with_errors.csv",
-                    mime="text/csv",
-                    key="download_error_images"
                 )
 
             st.success("Error Analysis loaded successfully!")
